@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#101526" />
-  <meta name="description" content="tripleS Cream02 First Class，24 位成員的 Objekt 完整持有套數排行榜。" />
-  <title>tripleS｜Cream02 First 套數排行榜</title>
+  <meta name="description" content="tripleS Divine02 First Class，24 位成員的 Objekt 完整持有套數排行榜。" />
+  <title>tripleS｜Divine02 First 套數排行榜</title>
   <style>
     :root { color-scheme: dark; --bg:#0b1020; --surface:#151c30; --surface2:#1c2540; --stroke:#35405a; --text:#f5f7ff; --muted:#a5b2cf; --violet:#ae94ff; --cyan:#80e7e2; }
     * { box-sizing:border-box; }
@@ -30,6 +30,7 @@
     .segments { display:flex;flex-wrap:wrap;gap:9px;margin-top:18px; }
     .segment { padding:10px 14px;border-radius:999px;background:var(--surface2);color:var(--muted);border:1px solid var(--stroke);font-size:13px;font-weight:700; }
     .segment[aria-pressed="true"] { background:var(--violet);color:#1b1530;border-color:var(--violet); }
+    .segment:disabled { opacity:.45; cursor:not-allowed; }
     .stats { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px; }
     .stat { border:1px solid var(--stroke);background:#0d1528aa;border-radius:16px;padding:15px; }
     .stat span { display:block;color:var(--muted);font-size:12px;margin-bottom:5px; }
@@ -61,8 +62,8 @@
   <div class="header">
     <div>
       <div class="eyebrow"><i class="dot"></i> tripleS · 24 Members</div>
-      <h1>Cream02 <span>First</span><br />套數排行榜</h1>
-      <p class="desc">比較每位成員的 Cosmo Objekt 持有者，按照真正湊齊的完整套數排序。可切換 101–108、109–116、117–120 三組統計。</p>
+      <h1>Divine02 <span>First</span><br />套數排行榜</h1>
+      <p class="desc">比較每位成員的 Cosmo Objekt 持有者，按照真正湊齊的完整套數排序。目前統計已完整推出的組別；新組別資料完成後會自動開放。</p>
     </div>
     <a class="outline" href="https://objekt.top/" target="_blank" rel="noopener noreferrer">資料來源：objekt.top ↗</a>
   </div>
@@ -93,7 +94,7 @@
   <div class="list" id="list" aria-live="polite"><div class="state">正在載入排行榜…</div></div>
   <button id="more" class="more" type="button" hidden>顯示更多排名</button>
 
-  <p class="footer"><strong>計算方式：</strong>101–108Z 的每個編號至少各有一張才算一套；109–116Z 同理；117–120Z 則需四種各一張。每組套數＝該組所有編號的最少持有張數，總套數＝三組相加。只納入 tripleS／Cream02／First／線上 Z 卡。排行榜以<strong>錢包地址</strong>為單位，不能保證同一人多個錢包自動合併。此頁每 10 秒檢查最新成功快照，不代表來源每秒更新，也不隸屬於 Modhaus 或 objekt.top。</p>
+  <p class="footer"><strong>計算方式：</strong>101–108Z 的每個編號至少各有一張才算一套；109–116Z 同理；117–120Z 則需四種各一張。每組套數＝該組所有編號的最少持有張數，總套數＝已完整推出且驗證成功的組別相加。只納入 tripleS／Divine02／First／線上 Z 卡。排行榜以<strong>錢包地址</strong>為單位，不能保證同一人多個錢包自動合併。此頁每 10 秒檢查最新成功快照，不代表來源每秒更新，也不隸屬於 Modhaus 或 objekt.top。</p>
 </main>
 <script>
 'use strict';
@@ -101,17 +102,18 @@ const MEMBERS = ['SeoYeon','HyeRin','JiWoo','ChaeYeon','YooYeon','SooMin','NaKyo
 const KEY_NAMES = {total:'全部套數',a:'101–108Z',b:'109–116Z',c:'117–120Z'};
 const $ = id => document.getElementById(id);
 // 填入你在 Cloudflare 建立的 workers.dev 網址（不要加最後的 /）
-const LIVE_API = 'https://cream02-live-api.roger9212091050080.workers.dev';
+const LIVE_API = 'https://divine02-live-api.roger9212091050080.workers.dev';
 let database = {members:{}};
-let lastShownTimestamp = null;
+let liveError = {};
+function validEntry(e){ return e?.season === "Divine02" && Array.isArray(e.rows) && Array.isArray(e.activeGroups) && ({a:8,"a,b":16,"a,b,c":20}[e.activeGroups.join(",")] === e.collectionsVerified) && [8,16,20].includes(e.collectionsVerified) && Number.isFinite(Date.parse(e.checkedAt)); }
 
 let key = 'total';
 let shown = 50;
 const urlParams = new URLSearchParams(location.search);
-const savedMember = (urlParams.get('member') || 'Mayu').toLowerCase();
+const savedMember = (urlParams.get('member') || 'SeoYeon').toLowerCase();
 const member = $('member');
 MEMBERS.forEach((name,i) => {const o = document.createElement('option');o.value=name;o.textContent=`S${String(i+1).padStart(2,'0')} ${name}`;member.appendChild(o);});
-member.value = MEMBERS.find(n=>n.toLowerCase()===savedMember) || 'Mayu';
+member.value = MEMBERS.find(n=>n.toLowerCase()===savedMember) || 'SeoYeon';
 key = Object.hasOwn(KEY_NAMES, urlParams.get('edition')) ? urlParams.get('edition') : 'total';
 document.querySelectorAll('[data-key]').forEach(button => {
   button.addEventListener('click',()=> {key=button.dataset.key;shown=50;syncUrl();render();});
@@ -122,24 +124,26 @@ $('more').addEventListener('click',()=>{shown+=50;render();});
 function syncUrl() {const u = new URL(location.href);u.searchParams.set('member',member.value);u.searchParams.set('edition',key);history.replaceState(null,'',u);}
 function safeText(node,value){node.textContent=String(value);}
 function render(){
-  document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===key)));
-  safeText($('rankTitle'),`${member.value} · ${KEY_NAMES[key]}排行榜`);
   const entry=database.members?.[member.value];
-  const updated=entry?.checkedAt || database.updatedAt;
+  const active=entry?.activeGroups || [];
+  if(key !== 'total' && !active.includes(key)){key='total';syncUrl();}
+  document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.disabled=k!=='total'&&!active.includes(k);b.textContent=KEY_NAMES[k]+(b.disabled?'（未開放）':'');b.setAttribute('aria-pressed',String(k===key));});
+  safeText($('rankTitle'),`${member.value} · ${KEY_NAMES[key]}排行榜`);
+  const updated=entry?.checkedAt;
   safeText($('updated'),updated ? `資料更新：${new Date(updated).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})}（臺灣時間）`:'尚未完成首次資料更新');
   const rows=Array.isArray(entry?.rows) ? [...entry.rows] : [];
   const rated=rows.filter(r=>Number(r[key])>0).sort((x,y)=>Number(y[key])-Number(x[key]) || Number(y.total)-Number(x.total) || String(x.name).localeCompare(String(y.name)));
   let last=null,position=0;
   rated.forEach((r,i)=> {if(Number(r[key])!==last){position=i+1;last=Number(r[key]);}r.position=position;});
-  safeText($('holderCount'),rated.length.toLocaleString('zh-TW'));
+  safeText($('holderCount'),entry ? rated.length.toLocaleString('zh-TW') : '—');
   safeText($('highest'),rated.length?`${rated[0][key]} 套`:'—');
-  safeText($('ranksCount'),rated.length.toLocaleString('zh-TW'));
-  $('notice').textContent=entry?.error ? `注意：${entry.error}；顯示上次成功的資料。` : '';
+  safeText($('ranksCount'),entry ? rated.length.toLocaleString('zh-TW') : '—');
+  $('notice').textContent=[entry ? `已驗證 ${entry.collectionsVerified} 張卡片` : '',liveError[member.value] ? '即時資料暫時無法讀取'+(entry?'；保留上次成功資料。':'。') : ''].filter(Boolean).join(' · ');
   const q=$('search').value.trim().toLowerCase();
   const filtered=rated.filter(r=>!q || String(r.name).toLowerCase().includes(q) || String(r.address).toLowerCase().includes(q));
   const list=$('list');list.replaceChildren();
   if(!entry || !Array.isArray(entry.rows)){
-    showEmpty('此成員還沒有完整的統計資料。請先在 GitHub Actions 執行「更新持有排行榜」；若更新失敗，請查看執行紀錄。');
+    showEmpty('等待此成員首次 Divine02 完整資料更新。');
   } else if(!filtered.length) {
     showEmpty(q?'找不到符合搜尋條件的持有者。':'目前沒有持有這個類別完整套數的錢包。');
   } else {
@@ -151,6 +155,7 @@ function render(){
       const addr=document.createElement('div');addr.className='wallet';const a=String(r.address);addr.textContent=`錢包 ${a.slice(0,8)}…${a.slice(-6)}`;
       const details=document.createElement('div');details.className='breakdown';
       for(const [label,k] of [['101–108','a'],['109–116','b'],['117–120','c']]){
+        if(!active.includes(k)) continue;
         const span=document.createElement('span');span.textContent=`${label}：`;
         const strong=document.createElement('strong');strong.textContent=String(r[k] ?? 0);span.appendChild(strong);details.appendChild(span);
       }
@@ -170,29 +175,23 @@ async function refreshLive() {
     const response = await fetch(`${LIVE_API}/api/member?name=${encodeURIComponent(selected)}&t=${Date.now()}`, {cache:'no-store'});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const result = await response.json();
-    if (selected !== member.value || !result.entry || !Array.isArray(result.entry.rows)) return;
+    if (selected !== member.value) return;
+    if(result.member !== selected || (result.entry !== null && !validEntry(result.entry))) throw new Error('資料格式不符');
+    const hadError=liveError[selected]; delete liveError[selected];
+    if(result.entry === null){if(hadError) render();return;}
     const old = database.members?.[selected]?.checkedAt;
     if (!database.members) database.members = {};
     if (!old || Date.parse(result.entry.checkedAt) >= Date.parse(old)) {
       database.members[selected] = result.entry;
-      if (old !== result.entry.checkedAt) render();
+      if (old !== result.entry.checkedAt || hadError) render();
     }
   } catch (error) {
     // 即時資料暫時不可用時，保留上次成功的資料，不清空排行榜。
+    liveError[selected]=true; if(selected===member.value) render();
     console.warn('即時資料暫時無法讀取', error);
   }
 }
 async function start(){
-  try {
-    // 原本的 GitHub Pages JSON 作為備援，Cloudflare 即時資料為主要來源。
-    const response = await fetch(`./data/rankings.json?t=${Date.now()}`,{cache:'no-store'});
-    if (response.ok) {
-      const next = await response.json();
-      if (next && typeof next.members === 'object') database = next;
-    }
-  } catch (error) {
-    console.warn('備援資料讀取失敗', error);
-  }
   render();
   await refreshLive();
 }
