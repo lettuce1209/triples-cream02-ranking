@@ -140,14 +140,18 @@ def holder_pages_once(slug):
 
 
 def holder_pages(slug):
-    for attempt in range(2):
+    # Retry only the affected card; never merge inconsistent offset snapshots.
+    attempts = 5
+    for attempt in range(attempts):
         try:
             return holder_pages_once(slug)
-        except ValueError:
-            if attempt:
+        except ValueError as exc:
+            if attempt == attempts - 1:
                 raise
-            logging.warning('%s: retrying inconsistent pages', slug)
-            time.sleep(1)
+            delay = min(2 ** attempt, 8) + random.random()
+            logging.warning('%s: inconsistent pages (%s); retry %d/%d in %.1fs',
+                            slug, exc, attempt + 2, attempts, delay)
+            time.sleep(delay)
 
 
 def active_groups(index):
