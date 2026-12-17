@@ -34,6 +34,10 @@ class TemporaryAPIError(RuntimeError):
     pass
 
 
+class SnapshotConflict(ValueError):
+    pass
+
+
 def get_json(path):
     global _last_request
     url = API + path
@@ -57,8 +61,11 @@ def get_json(path):
             return value
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError,
                 http.client.HTTPException, ConnectionError) as ex:
+            if isinstance(ex, urllib.error.HTTPError) and ex.code == 409:
+                if '/holders?' in path:
+                    raise SnapshotConflict(f'{url}: HTTP 409; restart card pagination') from ex
             retryable = (not isinstance(ex, urllib.error.HTTPError)
-                         or ex.code == 429 or 500 <= ex.code <= 599)
+                         or ex.code in (408, 409, 429) or 500 <= ex.code <= 599)
             if not retryable:
                 raise RuntimeError(f'讀取 {url} 失敗：{ex}') from ex
             if attempt == 4:
@@ -127,8 +134,13 @@ def holder_pages_once(slug):
     pages = {0: first}
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_PAGE_WORKERS) as pool:
         futures = {pool.submit(fetch_page, slug, offset): offset for offset in offsets[1:]}
-        for future in concurrent.futures.as_completed(futures):
-            pages[futures[future]] = future.result()
+        try:
+            for future in concurrent.futures.as_completed(futures):
+                pages[futures[future]] = future.result()
+        except Exception:
+            for future in futures:
+                future.cancel()
+            raise
     results = {}
     for offset in offsets:
         payload = pages[offset]
@@ -166,7 +178,8 @@ def holder_pages(slug):
                     raise
             if attempt == attempts - 1:
                 raise
-            delay = min(2 ** attempt, 8) + random.uniform(0, 2)
+            delay = (min(4 * 2 ** attempt, 30) if isinstance(exc, SnapshotConflict)
+                     else min(2 ** attempt, 8)) + random.uniform(0, 2)
             logging.warning('%s: %s; retry %d/%d in %.1fs',
                             slug, exc, attempt + 2, attempts, delay)
             time.sleep(delay)
